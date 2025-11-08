@@ -1,0 +1,17 @@
+# Dependências de terceiros
+/vendor/
+
+# Conteúdo gerado pelo usuário
+# A pasta de uploads pode ficar muito grande e geralmente não é versionada.
+/uploads/
+
+# Arquivos de configuração de IDEs
+.idea/
+.vscode/
+
+# Arquivos de sistema operacional
+.DS_Store
+Thumbs.db
+
+# Arquivos temporários ou de log
+*.log

@@ -1,0 +1,3 @@
+# Adiciona o tipo MIME correto para arquivos WebAssembly (.wasm)
+# Isso é necessário para que o navegador possa compilar e executar o módulo.
+AddType application/wasm .wasm
