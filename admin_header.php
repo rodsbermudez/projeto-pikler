@@ -33,6 +33,9 @@ $activePage = $activePage ?? '';
                     <li class="nav-item">
                         <a class="nav-link <?php echo ($activePage === 'users') ? 'active' : ''; ?>" href="users.php">Gerenciar Usuários</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="index.php" target="_blank" title="Abrir em nova aba"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir Comparador</a>
+                    </li>
                 </ul>
                 <span class="navbar-text me-3">Olá, <?php echo htmlspecialchars($_SESSION['username']); ?></span>
                 <a href="logout.php" class="btn btn-danger btn-sm">Sair</a>

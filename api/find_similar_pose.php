@@ -1,4 +1,7 @@
 <?php
+// Embora a página seja pública, iniciar a sessão é uma boa prática para consistência.
+// Se no futuro a API precisar de alguma informação de sessão, a base já estará pronta.
+session_start();
 header('Content-Type: application/json');
 
 /**
@@ -63,8 +66,31 @@ function cosine_similarity(array $vecA, array $vecB): float {
 
 $response = ['success' => false, 'message' => 'Erro desconhecido.'];
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['newPoseLandmarks'])) {
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['newPoseLandmarks']) || !isset($_FILES['imageToCompare'])) {
     $response['message'] = 'Requisição inválida.';
+    echo json_encode($response);
+    exit;
+}
+
+// 1. Salvar a imagem do usuário
+$comparisonUploadDir = '../comparisons/';
+if (!is_dir($comparisonUploadDir)) {
+    mkdir($comparisonUploadDir, 0775, true);
+}
+
+$userImageFile = $_FILES['imageToCompare'];
+if ($userImageFile['error'] !== UPLOAD_ERR_OK) {
+    $response['message'] = 'Erro no upload da imagem do usuário.';
+    echo json_encode($response);
+    exit;
+}
+
+$fileExtension = pathinfo($userImageFile['name'], PATHINFO_EXTENSION);
+$userImageFilename = uniqid('comp-', true) . '.' . strtolower($fileExtension);
+$userImageDestination = $comparisonUploadDir . $userImageFilename;
+
+if (!move_uploaded_file($userImageFile['tmp_name'], $userImageDestination)) {
+    $response['message'] = 'Falha ao salvar a imagem do usuário.';
     echo json_encode($response);
     exit;
 }
@@ -80,13 +106,12 @@ $newPoseVector = normalize_and_flatten_landmarks($newPoseData['landmarks'][0]);
 
 $dbPoses = [];
 require_once '../db_connect.php';
-$result = $conn->query("SELECT pose_id, name, folder_path, main_image_path FROM poses");
+$result = $conn->query("SELECT pose_id, name, description, folder_path, main_image_path FROM poses");
 if ($result->num_rows > 0) {
     while($row = $result->fetch_assoc()) {
         $dbPoses[$row['pose_id']] = $row;
     }
 }
-$conn->close();
 
 $landmarkDir = '../landmarks/';
 $allMatches = [];
@@ -115,9 +140,15 @@ if (is_dir($landmarkDir)) {
         $maxSimilarityForPose = -1.0;
 
         // Compara com cada imagem de referência dentro do JSON
-        foreach ($referenceData as $key => $refPose) {
-            // Processa apenas as chaves numéricas que contêm os dados de landmarks
-            if (!is_numeric($key) || !is_array($refPose) || empty($refPose['landmarks'][0])) {
+        // Acessa o array de landmarks dentro do objeto JSON
+        $landmarksArray = $referenceData['landmarks'] ?? [];
+
+        if (empty($landmarksArray)) {
+            continue;
+        }
+
+        foreach ($landmarksArray as $refPose) {
+            if (!is_array($refPose) || empty($refPose['landmarks'][0])) {
                 continue;
             }
 
@@ -134,7 +165,8 @@ if (is_dir($landmarkDir)) {
                 'poseName' => $poseName,
                 'poseId' => $poseId,
                 'similarity' => $maxSimilarityForPose,
-                'imagePath' => $poseImagePath // Adiciona o caminho da imagem ao resultado
+                'imagePath' => $poseImagePath, // Adiciona o caminho da imagem ao resultado
+                'description' => $dbPose['description'] ?? '' // Adiciona a descrição
             ];
         }
     }
@@ -145,7 +177,23 @@ usort($allMatches, function ($a, $b) {
     return $b['similarity'] <=> $a['similarity'];
 });
 
+// Salva o resultado da comparação no banco de dados
+$comparisonId = null;
+if (!empty($allMatches)) {
+    $bestMatch = $allMatches[0];
+    $userImagePathForDb = 'comparisons/' . $userImageFilename;
+    $comparisonDataJson = json_encode($allMatches);
+
+    $stmt = $conn->prepare("INSERT INTO comparisons (user_image_path, best_match_pose_id, best_match_similarity, comparison_data) VALUES (?, ?, ?, ?)");
+    $stmt->bind_param("ssds", $userImagePathForDb, $bestMatch['poseId'], $bestMatch['similarity'], $comparisonDataJson);
+    $stmt->execute();
+    $comparisonId = $stmt->insert_id;
+    $stmt->close();
+}
+
 $response['success'] = true;
 $response['data'] = $allMatches;
+$response['comparisonId'] = $comparisonId; // Adiciona o ID da comparação à resposta
 
+$conn->close();
 echo json_encode($response);

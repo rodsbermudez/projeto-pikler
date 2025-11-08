@@ -24,13 +24,20 @@
 }
 
 /* 3. Ícones de ação mais interativos */
-.delete-btn, .edit-user-btn, .delete-user-btn {
+.delete-btn, .edit-btn, .edit-user-btn, .delete-user-btn {
     cursor: pointer;
-    transition: opacity 0.2s ease-in-out;
+    transition: color 0.2s ease-in-out, transform 0.2s ease-in-out;
+    font-size: 1.2rem; /* Aumenta o tamanho dos ícones */
 }
 
-.delete-btn:hover, .edit-user-btn:hover, .delete-user-btn:hover {
-    opacity: 0.7; /* Suaviza o ícone no hover */
+.edit-btn:hover, .edit-user-btn:hover {
+    color: var(--bs-warning) !important; /* Muda para a cor de aviso do tema no hover */
+    transform: scale(1.1);
+}
+
+.delete-btn:hover, .delete-user-btn:hover {
+    color: var(--bs-danger) !important; /* Muda para a cor de perigo do tema no hover */
+    transform: scale(1.1);
 }
 
 /* 4. Painéis de formulário e resultados com destaque sutil */

@@ -6,14 +6,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     const submitButton = document.getElementById('submit-button');
     const buttonText = submitButton.querySelector('.button-text');
     const spinner = submitButton.querySelector('.spinner-border');
+    const requestArea = document.getElementById('analysis-request-area');
     const resultsArea = document.getElementById('results-area');
     const similarityScoreEl = document.getElementById('similarity-score');
     const poseNameResultEl = document.getElementById('pose-name-result');
-    const similarityMessageEl = document.getElementById('similarity-message');
     const userImageResultEl = document.getElementById('user-image-result');
     const referenceImageResultEl = document.getElementById('reference-image-result');
     const logArea = document.getElementById('comparison-log-area');
     const logList = document.getElementById('comparison-log-list');
+    const descriptionArea = document.getElementById('pose-description-area');
+    const descriptionContent = document.getElementById('pose-description-content');
+    const feedbackButtonsContainer = document.getElementById('feedback-buttons');
+    const newAnalysisBtn = document.getElementById('new-analysis-btn');
+
+    let currentComparisonId = null;
 
     let poseLandmarker;
 
@@ -66,8 +72,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         spinner.style.display = 'inline-block';
         buttonText.textContent = 'Analisando...';
         submitButton.disabled = true;
-        resultsArea.style.display = 'none';
+        requestArea.style.display = 'none';
         logArea.style.display = 'none';
+        descriptionArea.style.display = 'none';
+        feedbackButtonsContainer.classList.add('d-none');
 
         try {
             // 1. Processa a imagem nova para obter os landmarks
@@ -92,6 +100,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // 2. Prepara os dados para enviar à API de comparação
             const formData = new FormData();
+            formData.append('imageToCompare', imageFile); // Adiciona o arquivo de imagem
             formData.append('newPoseLandmarks', JSON.stringify(landmarkResult));
 
             // 3. Envia para a API e aguarda o resultado
@@ -103,6 +112,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (apiResponse.success && apiResponse.data.length > 0) {
                 // Limpa o log anterior
                 logList.innerHTML = '';
+                currentComparisonId = apiResponse.comparisonId;
+
+                // Reseta e exibe os botões de feedback se um ID de comparação foi retornado
+                if (currentComparisonId) {
+                    feedbackButtonsContainer.classList.remove('d-none');
+                    feedbackButtonsContainer.querySelectorAll('.feedback-btn').forEach(btn => btn.disabled = false);
+                }
 
                 // O melhor resultado é o primeiro da lista (já vem ordenado)
                 const bestMatch = apiResponse.data[0];
@@ -116,16 +132,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 referenceImageResultEl.src = bestMatch.imagePath || '';
                 referenceImageResultEl.alt = bestMatch.poseName;
 
-                if (bestScorePercent > 90) {
-                    similarityMessageEl.textContent = "A pose é muito similar à referência.";
-                    similarityScoreEl.className = "display-1 fw-bold text-success";
-                } else if (bestScorePercent > 75) {
-                    similarityMessageEl.textContent = "A pose é similar, mas com algumas diferenças.";
-                    similarityScoreEl.className = "display-1 fw-bold text-warning";
-                } else {
-                    similarityMessageEl.textContent = "A pose é consideravelmente diferente da referência.";
-                    similarityScoreEl.className = "display-1 fw-bold text-danger";
+                // Define a cor do score com base na similaridade
+                if (bestScorePercent > 90) similarityScoreEl.className = "fw-bold text-success";
+                else if (bestScorePercent > 75) similarityScoreEl.className = "fw-bold text-warning";
+                else similarityScoreEl.className = "fw-bold text-danger";
+                
+                // Exibe a descrição da pose, se houver
+                if (bestMatch.description) {
+                    descriptionContent.innerHTML = bestMatch.description;
+                    descriptionArea.style.display = 'block';
                 }
+
 
                 // Preenche o log com todos os resultados
                 apiResponse.data.forEach(match => {
@@ -145,7 +162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     logList.appendChild(listItem);
                 });
 
-                resultsArea.style.display = 'block';
+                resultsArea.style.display = 'block'; // Mostra a área de resultados
                 logArea.style.display = 'block';
             } else {
                 alert("Não foi possível encontrar uma pose similar ou ocorreu um erro: " + (apiResponse.message || 'Nenhuma referência encontrada.'));
@@ -158,6 +175,49 @@ document.addEventListener('DOMContentLoaded', async () => {
             spinner.style.display = 'none';
             buttonText.textContent = 'Encontrar Pose Similar';
             submitButton.disabled = false;
+        }
+    });
+
+    // Evento para o botão "Fazer uma nova análise"
+    newAnalysisBtn.addEventListener('click', () => {
+        resultsArea.style.display = 'none';
+        requestArea.style.display = 'block';
+        compareForm.reset(); // Limpa o formulário para a próxima análise
+    });
+
+    // Evento para os botões de feedback
+    feedbackButtonsContainer.addEventListener('click', async (event) => {
+        const button = event.target.closest('.feedback-btn');
+        if (!button || !currentComparisonId) return;
+
+        const feedback = button.dataset.feedback;
+        
+        // Desabilita os botões para previnir múltiplos cliques
+        feedbackButtonsContainer.querySelectorAll('.feedback-btn').forEach(btn => btn.disabled = true);
+
+        try {
+            const response = await fetch('api/save_feedback.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    comparisonId: currentComparisonId,
+                    feedback: parseInt(feedback, 10)
+                })
+            });
+            const result = await response.json();
+
+            if (result.success) {
+                // Confirmação visual para o usuário
+                // Apenas desabilita os botões para indicar que o feedback foi recebido.
+                console.log('Feedback salvo com sucesso!');
+            } else {
+                alert('Erro ao salvar feedback: ' + result.message);
+                // Reabilita os botões se falhar
+                feedbackButtonsContainer.querySelectorAll('.feedback-btn').forEach(btn => btn.disabled = false);
+            }
+        } catch (error) {
+            alert('Erro de comunicação ao salvar feedback.');
+            feedbackButtonsContainer.querySelectorAll('.feedback-btn').forEach(btn => btn.disabled = false);
         }
     });
 });

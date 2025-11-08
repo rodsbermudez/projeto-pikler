@@ -140,17 +140,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                 formData.append('poseImages[]', file);
             }
             // Adiciona o array de landmarks como uma string JSON
-            formData.append('landmarkData', JSON.stringify(allLandmarks));
+            const landmarkPayload = {
+                poseName: poseName,
+                // poseId será adicionado pelo PHP
+                landmarks: allLandmarks
+            };
+            formData.append('landmarkData', JSON.stringify(landmarkPayload)); // Manter o stringify aqui, o erro está no PHP
 
             console.log("Todas as poses detectadas. Enviando dados para o servidor...");
             // 3. Envia para o servidor PHP
-            const response = await fetch('admin.php', { method: 'POST', body: formData });
+            const response = await fetch('api/create_pose.php', { method: 'POST', body: formData });
             const data = await response.json();
 
             if (data.success) {
                 console.log("✅ Sucesso! Resposta do servidor:", data);
-                addReferenceCard(data.data.poseName, data.data.imagePath, data.data.poseId);
-                uploadForm.reset();
+                alert(data.message + "\nVocê será redirecionado para a página de edição.");
+                // Redireciona para a página de edição da pose recém-criada
+                window.location.href = `edit_pose.php?id=${data.data.poseId}`;
             } else {
                 console.error("❌ Falha no servidor:", data.message);
                 alert('Falha ao salvar no servidor: ' + data.message);
