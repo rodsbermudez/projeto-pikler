@@ -73,7 +73,7 @@ $newPoseData = json_decode($_POST['newPoseLandmarks'], true);
 if (empty($newPoseData['landmarks'][0])) {
     $response['message'] = 'Nenhum landmark detectado na nova imagem.';
     echo json_encode($response);
-    exit;
+    exit; 
 }
 
 $newPoseVector = normalize_and_flatten_landmarks($newPoseData['landmarks'][0]);
